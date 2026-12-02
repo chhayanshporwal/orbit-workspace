@@ -16,12 +16,6 @@ from core.security import get_current_user
 from core.websocket import manager
 from models import schemas
 
-
-class ProjectUpdate(schemas.BaseModel):
-    name: str = schemas.Field(..., min_length=1, max_length=100)
-    description: str | None = None
-
-
 router = APIRouter()
 
 
@@ -196,7 +190,7 @@ def delete_project(
 @router.put("/projects/{project_id}", response_model=schemas.ProjectResponse)
 def update_project(
     project_id: int,
-    project_data: ProjectUpdate,
+    project_data: schemas.ProjectUpdate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),

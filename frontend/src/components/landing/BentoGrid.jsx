@@ -79,7 +79,7 @@ export default function BentoGrid() {
             </div>
             <h3 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2 transition-colors duration-300">The Safety Net & Deployment</h3>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed transition-colors duration-300">
-              Bulletproof CI/CD pipelines via GitHub Actions, rigorous E2E testing (Playwright + Pytest), and a full-stack Dockerized production environment served securely behind an Nginx reverse proxy.
+              Bulletproof CI/CD pipelines via GitHub Actions, an automated Pytest unit and integration test suite with 80%+ code coverage, and a full-stack Dockerized production environment served securely behind an Nginx reverse proxy.
             </p>
           </div>
         </motion.div>

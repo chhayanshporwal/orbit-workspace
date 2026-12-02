@@ -296,6 +296,12 @@ def test_task_reassignment_reason(auth_a, user_b):
     assert "Needs User B expertise" in notif.message
     db.close()
     assert res_update.json()["assignee_id"] == user_b_id
+    assert res_update.json()["reassignment_reason"] == "Needs User B expertise"
+
+    db = SessionLocal()
+    db_task = db.query(Task).filter_by(id=task["id"]).first()
+    assert db_task.reassignment_reason == "Needs User B expertise"
+    db.close()
 
 
 def test_task_delete_and_retrieve(auth_a):

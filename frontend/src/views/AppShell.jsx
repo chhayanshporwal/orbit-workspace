@@ -57,7 +57,7 @@ export default function AppShell() {
     activeProject,
     setActiveProjectId,
     removeMember,
-    deleteWorkspace,
+    approveDeleteWorkspace,
     acceptInvitation,
     rejectInvitation,
   } = useWorkspace();
@@ -281,7 +281,7 @@ export default function AppShell() {
 
   const handleApproveDelete = async (n) => {
     if (n.workspace_id) {
-      await deleteWorkspace(n.workspace_id);
+      await approveDeleteWorkspace(n.workspace_id);
     }
     await markAsRead(n.id, 'approved');
   };

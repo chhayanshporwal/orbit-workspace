@@ -1,3 +1,4 @@
+import heapq
 from datetime import datetime, timezone
 
 
@@ -80,3 +81,46 @@ def workload_balancer(users_workloads: list[dict]) -> int | None:
             best_user_id = user_id
 
     return best_user_id
+
+
+def batch_assign_tasks(
+    users_workloads: list[dict], tasks_to_assign: list[dict]
+) -> list[int | None]:
+    """
+    Min-Heap Batch Workload Balancer:
+    Precomputes each user's (total_score, task_count, user_id) and heapifies in O(N + M),
+    then assigns each task to the lightest user in O(log N) per task.
+    """
+    if not tasks_to_assign:
+        return []
+    if not users_workloads:
+        return [None] * len(tasks_to_assign)
+
+    heap = []
+    for user_data in users_workloads:
+        user_id = user_data["user_id"]
+        tasks = user_data["tasks"]
+        task_count = len(tasks)
+        total_score = (
+            sum(
+                calculate_urgency_score(task["priority"], task["due_date"])
+                for task in tasks
+            )
+            + task_count * 0.1
+        )
+        heap.append((total_score, task_count, user_id))
+
+    heapq.heapify(heap)
+
+    assignments: list[int | None] = []
+    for task in tasks_to_assign:
+        current_score, task_count, user_id = heapq.heappop(heap)
+        assignments.append(user_id)
+        new_score = (
+            current_score
+            + calculate_urgency_score(task["priority"], task["due_date"])
+            + 0.1
+        )
+        heapq.heappush(heap, (new_score, task_count + 1, user_id))
+
+    return assignments

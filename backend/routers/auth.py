@@ -706,7 +706,7 @@ def google_login(
 
 def reassign_tasks_for_deleted_user(user_id: int, db: Session):
     from core.database import Task, Project, WorkspaceMembership
-    from services.algorithms import workload_balancer
+    from services.algorithms import batch_assign_tasks
 
     # Get all tasks assigned to the user
     user_tasks = (
@@ -722,13 +722,13 @@ def reassign_tasks_for_deleted_user(user_id: int, db: Session):
         workspace_tasks[ws_id].append(t)
 
     for ws_id, tasks in workspace_tasks.items():
-        # Get all other members in this workspace
+        # Get all other active members in this workspace
         members = (
             db.query(WorkspaceMembership)
             .filter(
                 WorkspaceMembership.workspace_id == ws_id,
                 WorkspaceMembership.user_id != user_id,
-                WorkspaceMembership.status == "joined",
+                WorkspaceMembership.is_pending.is_(False),
             )
             .all()
         )
@@ -739,42 +739,41 @@ def reassign_tasks_for_deleted_user(user_id: int, db: Session):
                 t.assignee_id = None
             continue
 
-        # Build workload dict
-        users_workloads = []
-        for m in members:
-            # get their active tasks
-            m_tasks = (
-                db.query(Task)
-                .join(Project)
-                .filter(
-                    Task.assignee_id == m.user_id,
-                    Project.workspace_id == ws_id,
-                    Task.status != "Done",
-                )
-                .all()
+        member_ids = [m.user_id for m in members]
+        active_tasks = (
+            db.query(Task)
+            .join(Project)
+            .filter(
+                Task.assignee_id.in_(member_ids),
+                Project.workspace_id == ws_id,
+                Task.status != "Done",
             )
+            .all()
+        )
 
-            task_list = [
-                {"priority": mt.priority_level, "due_date": mt.due_date}
-                for mt in m_tasks
-            ]
-            users_workloads.append({"user_id": m.user_id, "tasks": task_list})
+        workloads_by_user = {uid: [] for uid in member_ids}
+        for mt in active_tasks:
+            if mt.assignee_id in workloads_by_user:
+                workloads_by_user[mt.assignee_id].append(
+                    {"priority": mt.priority_level, "due_date": mt.due_date}
+                )
+
+        users_workloads = [
+            {"user_id": uid, "tasks": task_list}
+            for uid, task_list in workloads_by_user.items()
+        ]
+        tasks_to_assign = [
+            {"priority": t.priority_level, "due_date": t.due_date} for t in tasks
+        ]
+        assigned_user_ids = batch_assign_tasks(users_workloads, tasks_to_assign)
 
         # Reassign
-        for t in tasks:
-            best_user_id = workload_balancer(users_workloads)
+        for t, best_user_id in zip(tasks, assigned_user_ids):
             if best_user_id:
                 t.assignee_id = best_user_id
                 t.reassignment_reason = (
                     "Automatically reassigned due to account deletion."
                 )
-                # update the workload list for the next iteration
-                for uw in users_workloads:
-                    if uw["user_id"] == best_user_id:
-                        uw["tasks"].append(
-                            {"priority": t.priority_level, "due_date": t.due_date}
-                        )
-                        break
             else:
                 t.assignee_id = None
     db.commit()

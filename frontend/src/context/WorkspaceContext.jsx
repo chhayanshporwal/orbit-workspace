@@ -340,6 +340,19 @@ export function WorkspaceProvider({ children }) {
     }
   };
 
+  const approveDeleteWorkspace = async (workspaceId) => {
+    try {
+      await api.delete(`/workspaces/${workspaceId}`);
+      showToast('success', 'Workspace successfully deleted.');
+      await fetchWorkspaces();
+      if (activeWorkspaceId === workspaceId) {
+        setActiveWorkspaceId(null);
+      }
+    } catch (e) {
+      showToast('error', e.message);
+    }
+  };
+
   const updateWorkspace = async (workspaceId, name, description) => {
     try {
       await api.put(`/workspaces/${workspaceId}`, { name, description });
@@ -642,6 +655,7 @@ export function WorkspaceProvider({ children }) {
         setActiveProjectId,
         createWorkspace,
         deleteWorkspace,
+        approveDeleteWorkspace,
         updateWorkspace,
         inviteMember,
         updateMemberRole,

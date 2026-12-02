@@ -393,6 +393,7 @@ def update_task_status(
         new_display = str(new_val) if new_val is not None else "None"
 
         if field == "assignee_id":
+            task.reassignment_reason = reassignment_reason
             if old_val:
                 old_u = db.query(User).filter_by(id=old_val).first()
                 old_display = old_u.name or old_u.email if old_u else f"User {old_val}"
