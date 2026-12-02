@@ -30,6 +30,7 @@ from core.database import (
     AuditLog,
     UserSession,
     Project,
+    WorkspaceMembership,
 )
 from core.redis_client import limiter, redis_client
 from routers import (
@@ -310,6 +311,24 @@ async def project_websocket_endpoint(
             if not session:
                 await websocket.close(code=1008)
                 return
+
+        project = db.query(Project).filter_by(id=project_id, is_deleted=False).first()
+        if not project:
+            await websocket.close(code=1008)
+            return
+
+        membership = (
+            db.query(WorkspaceMembership)
+            .filter_by(
+                workspace_id=project.workspace_id,
+                user_id=user.id,
+                is_pending=False,
+            )
+            .first()
+        )
+        if not membership:
+            await websocket.close(code=1008)
+            return
     except Exception:
         await websocket.close(code=1008)
         return

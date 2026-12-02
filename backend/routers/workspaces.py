@@ -16,16 +16,11 @@ from core.database import (
 )
 from core.security import get_current_user
 from services.email_service import send_notification_email
-from services.algorithms import workload_balancer
+from services.algorithms import batch_assign_tasks
 from core.websocket import manager
 from models import schemas
 
 router = APIRouter()
-
-
-class WorkspaceUpdate(schemas.BaseModel):
-    name: str = schemas.Field(..., min_length=1, max_length=100)
-    description: str | None = None
 
 
 @router.post("/workspaces/", response_model=schemas.WorkspaceResponse)
@@ -451,7 +446,7 @@ def remove_member(
     )
 
     reassigned_logs = []
-    if remaining_user_ids:
+    if remaining_user_ids and assigned_tasks:
         # Fetch active workloads for remaining members
         active_tasks = (
             db.query(Task)
@@ -465,20 +460,30 @@ def remove_member(
             .all()
         )
 
-        for task in assigned_tasks:
-            # Recompile workloads
-            workloads = []
-            for uid in remaining_user_ids:
-                user_tasks = [
+        workloads_by_user = {uid: [] for uid in remaining_user_ids}
+        for t in active_tasks:
+            if t.assignee_id in workloads_by_user:
+                workloads_by_user[t.assignee_id].append(
                     {"priority": t.priority_level, "due_date": t.due_date}
-                    for t in active_tasks
-                    if t.assignee_id == uid
-                ]
-                workloads.append({"user_id": uid, "tasks": user_tasks})
+                )
+        workloads = [
+            {"user_id": uid, "tasks": user_tasks}
+            for uid, user_tasks in workloads_by_user.items()
+        ]
+        tasks_to_assign = [
+            {"priority": task.priority_level, "due_date": task.due_date}
+            for task in assigned_tasks
+        ]
+        assigned_user_ids = batch_assign_tasks(workloads, tasks_to_assign)
 
-            best_assignee_id = workload_balancer(workloads)
+        users_by_id = {
+            u.id: u
+            for u in db.query(User).filter(User.id.in_(remaining_user_ids)).all()
+        }
+
+        for task, best_assignee_id in zip(assigned_tasks, assigned_user_ids):
             if best_assignee_id:
-                new_assignee = db.query(User).filter_by(id=best_assignee_id).first()
+                new_assignee = users_by_id.get(best_assignee_id)
                 new_name = (
                     new_assignee.name or new_assignee.email
                     if new_assignee
@@ -509,8 +514,6 @@ def remove_member(
                     )
                 )
 
-                # Add to active_tasks list for dynamic incremental workload calculations
-                active_tasks.append(task)
                 reassigned_logs.append(f"'{task.title}' -> {new_name}")
 
                 # Add individual audit log for the reassignment so it shows up in Project history
@@ -992,7 +995,7 @@ def request_delete_workspace(
 @router.put("/workspaces/{workspace_id}", response_model=schemas.WorkspaceResponse)
 def update_workspace(
     workspace_id: int,
-    workspace_data: WorkspaceUpdate,
+    workspace_data: schemas.WorkspaceUpdate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),

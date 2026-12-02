@@ -110,3 +110,61 @@ def test_remove_last_admin(auth_a):
     # User A tries to remove themselves (they are the last admin)
     del_res = client.delete(f"/workspaces/{ws_id}/members/{user_a_id}", headers=auth_a)
     assert del_res.status_code == 400
+
+
+def test_workspace_xss_validation(auth_a):
+    res_create = client.post(
+        "/workspaces/",
+        json={"name": "Safe WS", "description": "<script>alert(1)</script>"},
+        headers=auth_a,
+    )
+    assert res_create.status_code == 422
+
+    ws = client.post("/workspaces/", json={"name": "Clean WS"}, headers=auth_a).json()
+    res_update_name = client.put(
+        f"/workspaces/{ws['id']}",
+        json={"name": "<img src=x onerror=alert(1)>", "description": "Valid"},
+        headers=auth_a,
+    )
+    assert res_update_name.status_code == 422
+
+    res_update_desc = client.put(
+        f"/workspaces/{ws['id']}",
+        json={"name": "Clean WS", "description": "<svg onload=alert(1)>"},
+        headers=auth_a,
+    )
+    assert res_update_desc.status_code == 422
+
+
+def test_multi_admin_workspace_deletion_flow(auth_a, auth_b, user_b):
+    # Admin A creates workspace
+    ws = client.post(
+        "/workspaces/", json={"name": "Multi Admin WS"}, headers=auth_a
+    ).json()
+    ws_id = ws["id"]
+
+    # Admin A invites User B as admin and User B accepts
+    res_invite = client.post(
+        f"/workspaces/{ws_id}/members",
+        json={"email": user_b["email"], "role": "admin"},
+        headers=auth_a,
+    )
+    assert res_invite.status_code == 200
+    invs = client.get("/workspace-invitations", headers=auth_b).json()
+    mem_id = next(m["id"] for m in invs if m["workspace_id"] == ws_id)
+    res_accept = client.post(f"/workspace-invitations/{mem_id}/accept", headers=auth_b)
+    assert res_accept.status_code == 200
+
+    # Admin A requests workspace deletion -> should return "requested" (not deleted yet)
+    res_req = client.post(f"/workspaces/{ws_id}/delete-requests", headers=auth_a)
+    assert res_req.status_code == 200
+    assert res_req.json()["status"] == "requested"
+
+    # Admin B approves via DELETE /workspaces/{id} -> 200 and soft-deletes workspace
+    res_del = client.delete(f"/workspaces/{ws_id}", headers=auth_b)
+    assert res_del.status_code == 200
+
+    # Verify workspace is soft-deleted (no longer listed for Admin A or Admin B)
+    user_a_id = client.get("/users/me", headers=auth_a).json()["id"]
+    ws_list_a = client.get(f"/users/{user_a_id}/workspaces", headers=auth_a).json()
+    assert not any(w["id"] == ws_id for w in ws_list_a)

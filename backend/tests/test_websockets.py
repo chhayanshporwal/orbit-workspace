@@ -1,4 +1,5 @@
 import pytest
+from starlette.websockets import WebSocketDisconnect
 from tests.conftest import client
 from unittest.mock import AsyncMock
 from core.websocket import ConnectionManager
@@ -30,6 +31,47 @@ def test_websocket_project_connection(auth_a):
     ) as websocket:
         # If the connection succeeds and stays open, the manager is working perfectly.
         assert websocket is not None
+
+
+def test_websocket_project_unauthorized_rejected(auth_a, auth_b, user_b):
+    """
+    Verifies that users without accepted membership in the project's workspace,
+    or connecting to nonexistent projects, are rejected with close code 1008.
+    """
+    ws = client.post(
+        "/workspaces/", json={"name": "WS Auth Team"}, headers=auth_a
+    ).json()
+    proj = client.post(
+        "/projects/",
+        json={"name": "WS Auth Proj", "workspace_id": ws["id"]},
+        headers=auth_a,
+    ).json()
+
+    token_b = auth_b["Authorization"].split(" ")[1]
+
+    # Non-member cannot connect
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with client.websocket_connect(f"/ws/projects/{proj['id']}?token={token_b}"):
+            pass
+    assert exc_info.value.code == 1008
+
+    # Pending invitee (is_pending=True) cannot connect before accepting
+    client.post(
+        f"/workspaces/{ws['id']}/members",
+        json={"email": user_b["email"], "role": "editor"},
+        headers=auth_a,
+    )
+    with pytest.raises(WebSocketDisconnect) as exc_pending:
+        with client.websocket_connect(f"/ws/projects/{proj['id']}?token={token_b}"):
+            pass
+    assert exc_pending.value.code == 1008
+
+    # Nonexistent project is also rejected with 1008
+    token_a = auth_a["Authorization"].split(" ")[1]
+    with pytest.raises(WebSocketDisconnect) as exc_missing:
+        with client.websocket_connect(f"/ws/projects/999999?token={token_a}"):
+            pass
+    assert exc_missing.value.code == 1008
 
 
 @pytest.fixture

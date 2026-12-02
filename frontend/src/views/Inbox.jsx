@@ -8,7 +8,7 @@ import { Inbox as InboxIcon, Bell, CheckCircle, UserCheck, UserX, X } from 'luci
 export default function Inbox() {
   const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const { user } = useAuth();
-  const { workspaces, removeMember, deleteWorkspace, acceptInvitation, rejectInvitation } = useWorkspace();
+  const { workspaces, removeMember, approveDeleteWorkspace, acceptInvitation, rejectInvitation } = useWorkspace();
 
   const [dismissedIds, setDismissedIds] = useState(() => {
     try {
@@ -51,7 +51,7 @@ export default function Inbox() {
 
   const handleApproveDelete = async (n) => {
     if (n.workspace_id) {
-      await deleteWorkspace(n.workspace_id);
+      await approveDeleteWorkspace(n.workspace_id);
     }
     await markAsRead(n.id, 'approved');
   };

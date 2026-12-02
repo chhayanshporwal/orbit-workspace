@@ -188,6 +188,21 @@ def test_project_update_and_delete(auth_a):
     assert res_update.status_code == 200
     assert res_update.json()["name"] == "New Name"
 
+    # Reject XSS payloads on project update
+    res_xss_name = client.put(
+        f"/projects/{proj_id}",
+        json={"name": "<script>alert(1)</script>", "description": "Valid"},
+        headers=auth_a,
+    )
+    assert res_xss_name.status_code == 422
+
+    res_xss_desc = client.put(
+        f"/projects/{proj_id}",
+        json={"name": "New Name", "description": "<img src=x onerror=alert(1)>"},
+        headers=auth_a,
+    )
+    assert res_xss_desc.status_code == 422
+
     # Delete project
     res_del = client.delete(f"/projects/{proj_id}", headers=auth_a)
     assert res_del.status_code == 200

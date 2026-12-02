@@ -110,7 +110,7 @@ class WorkspaceBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     description: Optional[str] = Field(None, max_length=1000)
 
-    @field_validator("name")
+    @field_validator("name", "description")
     @classmethod
     def check_xss(cls, v):
         if v is not None and re.search(r"<[^>]*>", v):
@@ -162,6 +162,18 @@ class ProjectBase(BaseModel):
 
 class ProjectCreate(ProjectBase):
     pass
+
+
+class ProjectUpdate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = Field(None, max_length=1000)
+
+    @field_validator("name", "description")
+    @classmethod
+    def check_xss(cls, v):
+        if v is not None and re.search(r"<[^>]*>", v):
+            raise ValueError("HTML tags and scripts are strictly forbidden.")
+        return v
 
 
 class ProjectResponse(ProjectBase):

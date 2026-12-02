@@ -86,10 +86,9 @@ export default function KanbanBoard() {
   }, [activeTab, project]);
 
   // Project WebSocket for Collaborative Drag and Drop
-  const { activeDrags, broadcastEvent } = useProjectWebSocket(project?.id);
+  const { activeDrags, broadcastEvent, isConnected } = useProjectWebSocket(project?.id);
 
-  // Mock connection status to true since global websocket sync is active
-  const connected = true;
+  const connected = isConnected;
 
   // State to hold PostgreSQL audit logs from backend
   const [workspaceLogs, setWorkspaceLogs] = useState([]);

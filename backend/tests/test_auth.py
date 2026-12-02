@@ -261,3 +261,71 @@ def test_access_protected_route_without_token():
     response = client.get("/users/me")
     assert response.status_code == 401
     assert response.json()["detail"] == "Not authenticated"
+
+
+def test_deleted_user_reassigns_tasks_to_accepted_members(auth_a):
+    from core.database import Task
+
+    # Create a temporary user who will schedule deletion
+    temp_user = {
+        "email": f"del_reassign_{uuid.uuid4().hex[:8]}@orbit.com",
+        "password": "Password123!",
+    }
+    client.post("/users/", json=temp_user)
+    pending = json.loads(redis_client.get(f"pending_registration:{temp_user['email']}"))
+    token_temp = client.post(
+        "/verify-email", json={"email": temp_user["email"], "code": pending["code"]}
+    ).json()["access_token"]
+    headers_temp = {"Authorization": f"Bearer {token_temp}"}
+
+    # Create workspace as auth_a, invite temp_user, and temp_user accepts
+    ws = client.post(
+        "/workspaces/", json={"name": "Reassign Del WS"}, headers=auth_a
+    ).json()
+    client.post(
+        f"/workspaces/{ws['id']}/members",
+        json={"email": temp_user["email"], "role": "editor"},
+        headers=auth_a,
+    )
+    invs = client.get("/workspace-invitations", headers=headers_temp).json()
+    mem_id = next(m["id"] for m in invs if m["workspace_id"] == ws["id"])
+    client.post(f"/workspace-invitations/{mem_id}/accept", headers=headers_temp)
+
+    proj = client.post(
+        "/projects/",
+        json={"name": "Reassign Del Proj", "workspace_id": ws["id"]},
+        headers=auth_a,
+    ).json()
+
+    user_a_id = client.get("/users/me", headers=auth_a).json()["id"]
+    temp_id = client.get("/users/me", headers=headers_temp).json()["id"]
+
+    # Assign two tasks to temp_user
+    t1 = client.post(
+        f"/projects/{proj['id']}/tasks",
+        json={"title": "Del Task 1", "assignee_id": temp_id, "priority_level": 2},
+        headers=auth_a,
+    ).json()
+    t2 = client.post(
+        f"/projects/{proj['id']}/tasks",
+        json={"title": "Del Task 2", "assignee_id": temp_id, "priority_level": 3},
+        headers=auth_a,
+    ).json()
+
+    # temp_user schedules deletion
+    res_sched = client.post(
+        "/schedule-deletion",
+        json={"password": temp_user["password"]},
+        headers=headers_temp,
+    )
+    assert res_sched.status_code == 200
+
+    db = SessionLocal()
+    db_t1 = db.query(Task).filter_by(id=t1["id"]).first()
+    db_t2 = db.query(Task).filter_by(id=t2["id"]).first()
+    assert db_t1.assignee_id == user_a_id
+    assert db_t2.assignee_id == user_a_id
+    assert (
+        db_t1.reassignment_reason == "Automatically reassigned due to account deletion."
+    )
+    db.close()

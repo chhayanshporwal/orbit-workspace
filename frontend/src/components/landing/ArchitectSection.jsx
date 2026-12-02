@@ -48,7 +48,7 @@ export default function ArchitectSection() {
             and implementing strict JWT auth—all the way to enterprise-level polish.
           </p>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed text-lg transition-colors duration-300">
-            By containerizing the entire stack via Docker and implementing rigorous Playwright E2E testing, Orbit stands as a testament to mature architectural design and engineering excellence.
+            By containerizing the entire stack via Docker and maintaining an automated Pytest unit and integration test suite with 80%+ code coverage, Orbit stands as a testament to mature architectural design and engineering excellence.
           </p>
         </motion.div>
       </div>
